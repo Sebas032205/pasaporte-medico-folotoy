@@ -19,13 +19,13 @@ $rol_usuario = $_SESSION['usuario_rol'];
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Panel Principal - Expediente Médico NFC</title>
+    <title>Panel Principal - Medical Passport</title>
     <link rel="stylesheet" href="/expediente/assets/css/estilos.css">
 </head>
 <body>
     <nav class="navbar">
         <a href="/expediente/dashboard.php" class="navbar-marca">
-            + Expediente Médico NFC
+            + Medical Passport
         </a>
         <div class="navbar-menu">
             <a href="/expediente/dashboard.php">Inicio</a>
@@ -84,7 +84,10 @@ $rol_usuario = $_SESSION['usuario_rol'];
         <div class="card">
             <h3>Accesos Rápidos</h3>
             <div style="display: flex; gap: 12px; flex-wrap: wrap;">
-                <a href="/expediente/pacientes/index.php" class="btn btn-primario">Ver Lista de Pacientes</a>
+                <?php if (es_medico()): ?>
+                    <a href="/expediente/consultas/crear.php" class="btn btn-primario">+ Ingresar Paciente a Consulta</a>
+                <?php endif; ?>
+                <a href="/expediente/pacientes/index.php" class="btn btn-secundario">Ver Lista de Pacientes</a>
                 <a href="/expediente/pacientes/crear.php" class="btn btn-exito">+ Registrar Nuevo Paciente</a>
                 <a href="/expediente/pacientes/cargar_folotoy.php" class="btn btn-secundario">Programar FoloToy por Cable</a>
             </div>

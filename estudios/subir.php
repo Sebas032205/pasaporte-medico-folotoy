@@ -126,7 +126,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 </head>
 <body>
     <nav class="navbar">
-        <a href="/expediente/dashboard.php" class="navbar-marca">+ Expediente Médico NFC</a>
+        <a href="/expediente/dashboard.php" class="navbar-marca">+ Medical Passport</a>
         <div class="navbar-menu">
             <a href="/expediente/dashboard.php">Inicio</a>
             <a href="/expediente/pacientes/index.php">Pacientes</a>

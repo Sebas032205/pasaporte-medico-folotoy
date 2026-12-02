@@ -113,11 +113,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 
-    // Solo el médico puede modificar los 4 campos clínicos críticos
+    // Solo el médico puede modificar los campos clínicos críticos y confidenciales
     if ($puede_editar_clinico) {
         $tipo_sangre       = $_POST['tipo_sangre'] ?? '';
         $alergias          = trim($_POST['alergias'] ?? '');
         $enfermedades      = trim($_POST['enfermedades'] ?? '');
+        $datos_sensibles   = trim($_POST['datos_sensibles'] ?? '');
         $medicacion_actual = trim($_POST['medicacion_actual'] ?? '');
 
         $sangres_validas = ['O+', 'O-', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-'];
@@ -129,6 +130,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $tipo_sangre       = $paciente['tipo_sangre'];
         $alergias          = $paciente['alergias'];
         $enfermedades      = $paciente['enfermedades'];
+        $datos_sensibles   = $paciente['datos_sensibles'] ?? null;
         $medicacion_actual = $paciente['medicacion_actual'];
     }
 
@@ -147,6 +149,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     tipo_sangre = :tipo_sangre,
                     alergias = :alergias,
                     enfermedades = :enfermedades,
+                    datos_sensibles = :datos_sensibles,
                     medicacion_actual = :medicacion_actual,
                     contacto_nombre = :contacto_nombre,
                     contacto_parentesco = :contacto_parentesco,
@@ -164,6 +167,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ':tipo_sangre'         => $tipo_sangre,
             ':alergias'            => ($alergias !== null && $alergias !== '') ? $alergias : null,
             ':enfermedades'        => ($enfermedades !== null && $enfermedades !== '') ? $enfermedades : null,
+            ':datos_sensibles'     => ($datos_sensibles !== null && $datos_sensibles !== '') ? $datos_sensibles : null,
             ':medicacion_actual'   => ($medicacion_actual !== null && $medicacion_actual !== '') ? $medicacion_actual : null,
             ':contacto_nombre'     => $contacto_nombre,
             ':contacto_parentesco' => $contacto_parentesco,
@@ -182,12 +186,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Editar Paciente - Expediente Médico NFC</title>
+    <title>Editar Paciente - Medical Passport</title>
     <link rel="stylesheet" href="/expediente/assets/css/estilos.css">
 </head>
 <body>
     <nav class="navbar">
-        <a href="/expediente/dashboard.php" class="navbar-marca">+ Expediente Médico NFC</a>
+        <a href="/expediente/dashboard.php" class="navbar-marca">+ Medical Passport</a>
         <div class="navbar-menu">
             <a href="/expediente/dashboard.php">Inicio</a>
             <a href="/expediente/pacientes/index.php">Pacientes</a>
@@ -288,6 +292,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         <textarea id="medicacion_actual" name="medicacion_actual" rows="2" class="form-control" <?= $puede_editar_clinico ? '' : 'disabled' ?>><?= esc($_POST['medicacion_actual'] ?? $paciente['medicacion_actual']) ?></textarea>
                     </div>
                 </div>
+
+                <!-- CAMPO CONFIDENCIAL: SOLO RENDERIZADO Y EDITABLE PARA MÉDICOS -->
+                <?php if ($puede_editar_clinico): ?>
+                    <div class="form-grupo" style="background: #f5f3ff; border: 1px solid #ddd6fe; border-left: 4px solid #6d28d9; border-radius: 8px; padding: 12px 16px; margin-top: 12px;">
+                        <label for="datos_sensibles" style="color: #4c1d95; font-weight: 700; display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                            <span>Información Clínica Confidencial (ETS / Antecedentes Reservados)</span>
+                            <span class="badge badge-medico" style="font-size: 0.75rem;">Solo Médico</span>
+                        </label>
+                        <textarea id="datos_sensibles" name="datos_sensibles" rows="2" class="form-control"
+                                  placeholder="Ej. VIH+, VPH en seguimiento, sífilis tratada, antecedentes reservados..."><?= esc($_POST['datos_sensibles'] ?? ($paciente['datos_sensibles'] ?? '')) ?></textarea>
+                    </div>
+                <?php endif; ?>
 
                 <h3 style="margin-top: 20px;">3. Contacto de Emergencia y Seguro</h3>
                 <div class="form-fila">

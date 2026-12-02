@@ -100,3 +100,18 @@ INSERT INTO usuarios (nombre, usuario, password_hash, rol) VALUES
 
 INSERT INTO dispositivos (device_uid, nombre_alias, api_token, activo) VALUES
 ('FT-PASSPORT-01', 'FoloToy Demo Principal', 'tok_demo_9f8e7d6c5b4a3210fedcba9876543210', 1);
+
+
+
+USE expediente_medico;
+
+ALTER TABLE consultas
+  ADD COLUMN presion_sistolica SMALLINT UNSIGNED NULL AFTER tratamiento_notas,
+  ADD COLUMN presion_diastolica SMALLINT UNSIGNED NULL AFTER presion_sistolica,
+  ADD COLUMN frecuencia_cardiaca SMALLINT UNSIGNED NULL AFTER presion_diastolica,
+  ADD COLUMN frecuencia_respiratoria SMALLINT UNSIGNED NULL AFTER frecuencia_cardiaca,
+  ADD COLUMN temperatura DECIMAL(4,1) NULL AFTER frecuencia_respiratoria,
+  ADD COLUMN saturacion_oxigeno TINYINT UNSIGNED NULL AFTER temperatura,
+  ADD COLUMN glucosa_mg SMALLINT UNSIGNED NULL AFTER saturacion_oxigeno,
+  ADD COLUMN peso_kg DECIMAL(5,2) NULL AFTER glucosa_mg,
+  ADD COLUMN talla_cm DECIMAL(5,1) NULL AFTER peso_kg;

@@ -7,6 +7,52 @@
 require_once __DIR__ . '/../config/auth.php';
 requerir_login();
 
+$errores_dev = [];
+$id_seleccionado = (int) ($_GET['id'] ?? $_POST['paciente_id'] ?? 0);
+$dev_seleccionado_id = (int) ($_GET['dev_id'] ?? 0);
+
+// Procesar alta rápida de un nuevo dispositivo FoloToy en la base de datos
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['accion'] ?? '') === 'registrar_dispositivo') {
+    verificar_csrf();
+
+    $nuevo_uid   = strtoupper(trim($_POST['device_uid'] ?? ''));
+    $nuevo_alias = trim($_POST['nombre_alias'] ?? '');
+
+    if ($nuevo_uid === '') {
+        $errores_dev[] = 'El identificador físico del FoloToy (UID) es obligatorio.';
+    }
+    if ($nuevo_alias === '') {
+        $errores_dev[] = 'Asigna un nombre o alias para identificar el equipo (ej. FoloToy Consultorio 2).';
+    }
+
+    if ($nuevo_uid !== '') {
+        $stmt_dup = $pdo->prepare('SELECT id FROM dispositivos WHERE device_uid = :uid LIMIT 1');
+        $stmt_dup->execute([':uid' => $nuevo_uid]);
+        if ($stmt_dup->fetch()) {
+            $errores_dev[] = 'Ya existe un FoloToy registrado con el UID ' . $nuevo_uid . '.';
+        }
+    }
+
+    if (empty($errores_dev)) {
+        // Generar token seguro de 32 caracteres hexadecimales para sincronización Wi-Fi
+        $nuevo_token = 'tok_' . bin2hex(random_bytes(16));
+
+        $stmt_ins = $pdo->prepare(
+            'INSERT INTO dispositivos (device_uid, nombre_alias, api_token, activo)
+             VALUES (:uid, :alias, :token, 1)'
+        );
+        $stmt_ins->execute([
+            ':uid'   => $nuevo_uid,
+            ':alias' => $nuevo_alias,
+            ':token' => $nuevo_token,
+        ]);
+
+        $nuevo_dev_id = (int) $pdo->lastInsertId();
+        header('Location: /expediente/pacientes/cargar_folotoy.php?id=' . $id_seleccionado . '&dev_id=' . $nuevo_dev_id . '&ok_dev=1');
+        exit;
+    }
+}
+
 // Obtener lista de todos los pacientes para el selector
 $stmt_all = $pdo->query('SELECT id, nfc_uid, nombre, tipo_sangre FROM pacientes ORDER BY nombre ASC');
 $lista_pacientes = $stmt_all->fetchAll();
@@ -15,7 +61,11 @@ $lista_pacientes = $stmt_all->fetchAll();
 $stmt_dev = $pdo->query('SELECT id, device_uid, nombre_alias, api_token FROM dispositivos WHERE activo = 1 ORDER BY id ASC');
 $dispositivos = $stmt_dev->fetchAll();
 
-$id_seleccionado = (int) ($_GET['id'] ?? 0);
+// Sugerir automáticamente el siguiente código secuencial (ej. FT-PASSPORT-02)
+$stmt_total_dev = $pdo->query('SELECT COUNT(*) FROM dispositivos');
+$siguiente_num  = ((int) $stmt_total_dev->fetchColumn()) + 1;
+$uid_sugerido   = 'FT-PASSPORT-' . str_pad((string) $siguiente_num, 2, '0', STR_PAD_LEFT);
+
 if ($id_seleccionado <= 0 && count($lista_pacientes) > 0) {
     $id_seleccionado = (int) $lista_pacientes[0]['id'];
 }
@@ -30,18 +80,19 @@ if ($id_seleccionado > 0) {
 // URL base del servidor para que el FoloToy sepa dónde sincronizar al conectarse a Wi-Fi
 $ip_servidor = $_SERVER['HTTP_HOST'] ?? 'localhost';
 $url_api_defecto = 'http://' . $ip_servidor . '/expediente/api/sincronizar.php';
+$ok_dev = ($_GET['ok_dev'] ?? '') === '1';
 ?>
 <!DOCTYPE html>
 <html lang="es">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Programar FoloToy (USB) - Expediente Médico NFC</title>
+    <title>Programar FoloToy (USB) - Medical Passport</title>
     <link rel="stylesheet" href="/expediente/assets/css/estilos.css">
 </head>
 <body>
     <nav class="navbar">
-        <a href="/expediente/dashboard.php" class="navbar-marca">+ Expediente Médico NFC</a>
+        <a href="/expediente/dashboard.php" class="navbar-marca">+ Medical Passport</a>
         <div class="navbar-menu">
             <a href="/expediente/dashboard.php">Inicio</a>
             <a href="/expediente/pacientes/index.php">Pacientes</a>
@@ -62,6 +113,22 @@ $url_api_defecto = 'http://' . $ip_servidor . '/expediente/api/sincronizar.php';
             <p style="margin-top: 0; color: var(--color-texto-suave);">
                 Selecciona el paciente, conecta el FoloToy AI Passport por USB-C a esta computadora y transfiere sus datos y foto miniatura.
             </p>
+
+            <?php if ($ok_dev): ?>
+                <div class="alerta alerta-exito">
+                    Nuevo dispositivo FoloToy registrado y token generado automáticamente. Ya quedó seleccionado abajo para programarlo por USB.
+                </div>
+            <?php endif; ?>
+
+            <?php if (!empty($errores_dev)): ?>
+                <div class="alerta alerta-error">
+                    <ul style="margin: 0 0 0 18px;">
+                        <?php foreach ($errores_dev as $err): ?>
+                            <li><?= esc($err) ?></li>
+                        <?php endforeach; ?>
+                    </ul>
+                </div>
+            <?php endif; ?>
 
             <?php if (count($lista_pacientes) === 0): ?>
                 <div class="alerta alerta-advertencia">
@@ -114,12 +181,22 @@ $url_api_defecto = 'http://' . $ip_servidor . '/expediente/api/sincronizar.php';
                     </div>
 
                     <!-- Configuración de dispositivo para futura sincronización Wi-Fi -->
-                    <div class="form-fila" style="margin-bottom: 18px;">
+                    <div class="form-fila" style="margin-bottom: 14px;">
                         <div class="form-grupo" style="margin-bottom: 0;">
-                            <label for="selectDispositivo">Dispositivo FoloToy (Token de Sincronización)</label>
+                            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
+                                <label for="selectDispositivo" style="margin-bottom: 0;">Dispositivo FoloToy (Token de Sincronización)</label>
+                                <button type="button" id="btnToggleNuevoDev" class="btn btn-secundario" style="padding: 2px 10px; font-size: 0.8rem;">
+                                    + Nuevo FoloToy
+                                </button>
+                            </div>
                             <select id="selectDispositivo" class="form-control">
+                                <?php if (count($dispositivos) === 0): ?>
+                                    <option value="">-- No hay dispositivos activos, registra uno nuevo --</option>
+                                <?php endif; ?>
                                 <?php foreach ($dispositivos as $dev): ?>
-                                    <option value="<?= esc($dev['api_token']) ?>" data-uid="<?= esc($dev['device_uid']) ?>">
+                                    <option value="<?= esc($dev['api_token']) ?>"
+                                            data-uid="<?= esc($dev['device_uid']) ?>"
+                                            <?= ($dev_seleccionado_id === (int) $dev['id']) ? 'selected' : '' ?>>
                                         <?= esc($dev['nombre_alias']) ?> (<?= esc($dev['device_uid']) ?>)
                                     </option>
                                 <?php endforeach; ?>
@@ -129,6 +206,39 @@ $url_api_defecto = 'http://' . $ip_servidor . '/expediente/api/sincronizar.php';
                             <label for="inputApiUrl">URL del Servidor para Sincronización Wi-Fi</label>
                             <input type="text" id="inputApiUrl" class="form-control" value="<?= esc($url_api_defecto) ?>">
                         </div>
+                    </div>
+
+                    <!-- Panel desplegable para dar de alta un nuevo FoloToy sin entrar a phpMyAdmin -->
+                    <div id="panelNuevoDispositivo"
+                         style="display: <?= (!empty($errores_dev) || count($dispositivos) === 0) ? 'block' : 'none' ?>;
+                                background: #eff6ff; border: 1px solid #bfdbfe; border-left: 4px solid var(--color-primario);
+                                border-radius: 8px; padding: 14px 16px; margin-bottom: 18px;">
+                        <h4 style="margin: 0 0 8px 0; color: var(--color-primario-oscuro);">Registrar Nuevo Equipo FoloToy</h4>
+                        <p style="margin: 0 0 12px 0; font-size: 0.85rem; color: var(--color-texto-suave);">
+                            Se generará automáticamente un token único de seguridad y el dispositivo quedará listo para programarse por USB.
+                        </p>
+                        <form method="POST" action="/expediente/pacientes/cargar_folotoy.php?id=<?= $id_seleccionado ?>">
+                            <?= campo_csrf() ?>
+                            <input type="hidden" name="accion" value="registrar_dispositivo">
+                            <input type="hidden" name="paciente_id" value="<?= $id_seleccionado ?>">
+                            <div class="form-fila" style="align-items: flex-end;">
+                                <div class="form-grupo" style="margin-bottom: 0;">
+                                    <label for="device_uid">Identificador del Equipo (UID) *</label>
+                                    <input type="text" id="device_uid" name="device_uid" class="form-control"
+                                           value="<?= esc($_POST['device_uid'] ?? $uid_sugerido) ?>"
+                                           placeholder="Ej. FT-PASSPORT-02" required>
+                                </div>
+                                <div class="form-grupo" style="margin-bottom: 0;">
+                                    <label for="nombre_alias">Nombre / Alias del FoloToy *</label>
+                                    <input type="text" id="nombre_alias" name="nombre_alias" class="form-control"
+                                           value="<?= esc($_POST['nombre_alias'] ?? '') ?>"
+                                           placeholder="Ej. FoloToy de <?= esc($paciente_actual['nombre']) ?>" required>
+                                </div>
+                                <div>
+                                    <button type="submit" class="btn btn-primario">Guardar FoloToy y Generar Token</button>
+                                </div>
+                            </div>
+                        </form>
                     </div>
 
                     <!-- Controles Web Serial -->
@@ -170,6 +280,13 @@ $url_api_defecto = 'http://' . $ip_servidor . '/expediente/api/sincronizar.php';
                     ?>
                     <script>
                         window.PACIENTE_FOLOTOY = <?= json_encode($datos_js, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE) ?>;
+
+                        document.getElementById('btnToggleNuevoDev')?.addEventListener('click', function () {
+                            const panel = document.getElementById('panelNuevoDispositivo');
+                            if (panel) {
+                                panel.style.display = (panel.style.display === 'none') ? 'block' : 'none';
+                            }
+                        });
                     </script>
                     <script src="/expediente/assets/js/web_serial.js"></script>
                 <?php endif; ?>

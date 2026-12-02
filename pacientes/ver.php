@@ -81,6 +81,29 @@ $ok = $_GET['ok'] ?? '';
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Expediente: <?= esc($paciente['nombre']) ?></title>
     <link rel="stylesheet" href="/expediente/assets/css/estilos.css">
+    <style>
+        .chips-vitales {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            margin-top: 8px;
+        }
+        .chip-vital {
+            display: inline-block;
+            background: #f1f5f9;
+            border: 1px solid #cbd5e1;
+            color: #1e293b;
+            padding: 2px 8px;
+            border-radius: 6px;
+            font-size: 0.78rem;
+            font-weight: 600;
+        }
+        .chip-alerta {
+            background: #fee2e2;
+            border-color: #fca5a5;
+            color: #991b1b;
+        }
+    </style>
 </head>
 <body>
     <nav class="navbar">
@@ -88,6 +111,9 @@ $ok = $_GET['ok'] ?? '';
         <div class="navbar-menu">
             <a href="/expediente/dashboard.php">Inicio</a>
             <a href="/expediente/pacientes/index.php">Pacientes</a>
+            <?php if (es_medico()): ?>
+                <a href="/expediente/consultas/crear.php?paciente_id=<?= $paciente_id ?>">Ingreso a Consulta</a>
+            <?php endif; ?>
             <a href="/expediente/pacientes/cargar_folotoy.php?id=<?= $paciente_id ?>">Cargar FoloToy (USB)</a>
             <div class="usuario-info">
                 <span><?= esc($_SESSION['usuario_nombre']) ?></span>
@@ -111,7 +137,7 @@ $ok = $_GET['ok'] ?? '';
         <?php elseif ($ok === 'editado'): ?>
             <div class="alerta alerta-exito">Ficha médica actualizada correctamente.</div>
         <?php elseif ($ok === 'consulta_creada'): ?>
-            <div class="alerta alerta-exito">Nueva consulta médica agregada al historial.</div>
+            <div class="alerta alerta-exito">Consulta y signos vitales guardados correctamente en el historial.</div>
         <?php elseif ($ok === 'estudio_subido'): ?>
             <div class="alerta alerta-exito">Estudio clínico subido y vinculado al paciente.</div>
         <?php endif; ?>
@@ -149,6 +175,11 @@ $ok = $_GET['ok'] ?? '';
                 </div>
 
                 <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                    <?php if (es_medico()): ?>
+                        <a href="/expediente/consultas/crear.php?paciente_id=<?= $paciente_id ?>" class="btn btn-primario">
+                            + Ingresar a Consulta
+                        </a>
+                    <?php endif; ?>
                     <a href="/expediente/pacientes/cargar_folotoy.php?id=<?= $paciente_id ?>" class="btn btn-exito">
                         Programar FoloToy (USB)
                     </a>
@@ -174,6 +205,21 @@ $ok = $_GET['ok'] ?? '';
                 </div>
             </div>
 
+            <!-- BLOQUE CONFIDENCIAL: SOLO VISIBLE PARA MÉDICOS (INVISIBLE PARA RECEPCIÓN) -->
+            <?php if (es_medico()): ?>
+                <div style="background: #f5f3ff; border: 1px solid #ddd6fe; border-left: 4px solid #6d28d9; border-radius: 8px; padding: 12px 16px; margin-top: 14px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px;">
+                        <strong style="color: #4c1d95;">Información Clínica Confidencial (ETS / Antecedentes Reservados):</strong>
+                        <span class="badge badge-medico" style="font-size: 0.75rem;">Solo Médico</span>
+                    </div>
+                    <div style="color: #1e1b4b;">
+                        <?= !empty($paciente['datos_sensibles'])
+                            ? nl2br(esc($paciente['datos_sensibles']))
+                            : '<span style="color: var(--color-texto-suave);">Sin información confidencial registrada.</span>' ?>
+                    </div>
+                </div>
+            <?php endif; ?>
+
             <?php if (!empty($paciente['seguro_notas'])): ?>
                 <div style="margin-top: 12px; font-size: 0.9rem; color: var(--color-texto-suave);">
                     <strong>Seguro / Notas:</strong> <?= esc($paciente['seguro_notas']) ?>
@@ -181,13 +227,13 @@ $ok = $_GET['ok'] ?? '';
             <?php endif; ?>
         </div>
 
-        <!-- SECCIÓN HISTORIAL DE CONSULTAS -->
+        <!-- SECCIÓN HISTORIAL DE CONSULTAS Y SIGNOS VITALES -->
         <div class="card">
             <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 14px;">
                 <h2 style="margin: 0;">Historial de Consultas (<?= count($consultas) ?>)</h2>
                 <?php if (es_medico()): ?>
                     <a href="/expediente/consultas/crear.php?paciente_id=<?= $paciente_id ?>" class="btn btn-primario">
-                        + Nueva Consulta Médica
+                        + Ingresar a Consulta / Signos Vitales
                     </a>
                 <?php endif; ?>
             </div>
@@ -200,7 +246,7 @@ $ok = $_GET['ok'] ?? '';
                         <thead>
                             <tr>
                                 <th>Fecha y Hora</th>
-                                <th>Motivo</th>
+                                <th>Motivo y Signos Vitales</th>
                                 <th>Diagnóstico</th>
                                 <th>Tratamiento / Notas</th>
                                 <th>Médico / Origen</th>
@@ -210,7 +256,72 @@ $ok = $_GET['ok'] ?? '';
                             <?php foreach ($consultas as $c): ?>
                                 <tr>
                                     <td style="white-space: nowrap;"><?= esc($c['fecha_consulta']) ?></td>
-                                    <td><?= nl2br(esc($c['motivo'])) ?></td>
+                                    <td>
+                                        <div><?= nl2br(esc($c['motivo'])) ?></div>
+
+                                        <?php
+                                        $tiene_vitales = $c['presion_sistolica'] !== null || $c['frecuencia_cardiaca'] !== null ||
+                                                         $c['frecuencia_respiratoria'] !== null || $c['temperatura'] !== null ||
+                                                         $c['saturacion_oxigeno'] !== null || $c['glucosa_mg'] !== null ||
+                                                         $c['peso_kg'] !== null || $c['talla_cm'] !== null;
+                                        ?>
+                                        <?php if ($tiene_vitales): ?>
+                                            <div class="chips-vitales">
+                                                <?php if ($c['presion_sistolica'] !== null && $c['presion_diastolica'] !== null): ?>
+                                                    <?php $alerta_pa = ($c['presion_sistolica'] >= 140 || $c['presion_diastolica'] >= 90 || $c['presion_sistolica'] < 90); ?>
+                                                    <span class="chip-vital <?= $alerta_pa ? 'chip-alerta' : '' ?>">
+                                                        PA: <?= (int)$c['presion_sistolica'] ?>/<?= (int)$c['presion_diastolica'] ?> mmHg
+                                                    </span>
+                                                <?php endif; ?>
+
+                                                <?php if ($c['frecuencia_cardiaca'] !== null): ?>
+                                                    <?php $alerta_fc = ($c['frecuencia_cardiaca'] > 100 || $c['frecuencia_cardiaca'] < 60); ?>
+                                                    <span class="chip-vital <?= $alerta_fc ? 'chip-alerta' : '' ?>">
+                                                        FC: <?= (int)$c['frecuencia_cardiaca'] ?> lpm
+                                                    </span>
+                                                <?php endif; ?>
+
+                                                <?php if ($c['frecuencia_respiratoria'] !== null): ?>
+                                                    <?php $alerta_fr = ($c['frecuencia_respiratoria'] > 20 || $c['frecuencia_respiratoria'] < 12); ?>
+                                                    <span class="chip-vital <?= $alerta_fr ? 'chip-alerta' : '' ?>">
+                                                        FR: <?= (int)$c['frecuencia_respiratoria'] ?> rpm
+                                                    </span>
+                                                <?php endif; ?>
+
+                                                <?php if ($c['temperatura'] !== null): ?>
+                                                    <?php $alerta_t = ((float)$c['temperatura'] >= 38.0 || (float)$c['temperatura'] < 35.5); ?>
+                                                    <span class="chip-vital <?= $alerta_t ? 'chip-alerta' : '' ?>">
+                                                        Temp: <?= esc((string)$c['temperatura']) ?> °C
+                                                    </span>
+                                                <?php endif; ?>
+
+                                                <?php if ($c['saturacion_oxigeno'] !== null): ?>
+                                                    <?php $alerta_o2 = ((int)$c['saturacion_oxigeno'] <= 94); ?>
+                                                    <span class="chip-vital <?= $alerta_o2 ? 'chip-alerta' : '' ?>">
+                                                        SpO₂: <?= (int)$c['saturacion_oxigeno'] ?>%
+                                                    </span>
+                                                <?php endif; ?>
+
+                                                <?php if ($c['glucosa_mg'] !== null): ?>
+                                                    <span class="chip-vital">
+                                                        Glucosa: <?= (int)$c['glucosa_mg'] ?> mg/dL
+                                                    </span>
+                                                <?php endif; ?>
+
+                                                <?php if ($c['peso_kg'] !== null): ?>
+                                                    <span class="chip-vital">
+                                                        Peso: <?= esc((string)$c['peso_kg']) ?> kg
+                                                    </span>
+                                                <?php endif; ?>
+
+                                                <?php if ($c['talla_cm'] !== null): ?>
+                                                    <span class="chip-vital">
+                                                        Talla: <?= esc((string)$c['talla_cm']) ?> cm
+                                                    </span>
+                                                <?php endif; ?>
+                                            </div>
+                                        <?php endif; ?>
+                                    </td>
                                     <td><strong><?= nl2br(esc($c['diagnostico'])) ?></strong></td>
                                     <td><?= nl2br(esc($c['tratamiento_notas'] ?? '—')) ?></td>
                                     <td>

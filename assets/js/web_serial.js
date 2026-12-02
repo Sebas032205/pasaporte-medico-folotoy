@@ -88,11 +88,18 @@ document.addEventListener('DOMContentLoaded', () => {
         log('Paciente sin fotografía: se enviará ficha de texto.');
     }
 
-    // Envía una línea JSON al FoloToy y espera confirmación {"status":"OK"}
+    // Envía una línea JSON al FoloToy en paquetes de 64 bytes y espera {"status":"OK"}
     async function enviarComandoYEsperarAck(objetoJson, timeoutMs = 5000) {
         const lineaEnvio = JSON.stringify(objetoJson) + '\n';
         const encoder = new TextEncoder();
-        await writer.write(encoder.encode(lineaEnvio));
+        const bytes = encoder.encode(lineaEnvio);
+
+        // Enviar en bloques de 64 bytes para no saturar el buffer USB CDC del ESP32-C3
+        const paso = 64;
+        for (let offset = 0; offset < bytes.length; offset += paso) {
+            await writer.write(bytes.slice(offset, offset + paso));
+            await new Promise(r => setTimeout(r, 5));
+        }
 
         const decoder = new TextDecoder();
         let respuestaAcumulada = '';

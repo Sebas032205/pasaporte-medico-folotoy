@@ -73,6 +73,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $contacto_telefono   = trim($_POST['contacto_telefono'] ?? '');
     $seguro_notas        = trim($_POST['seguro_notas'] ?? '');
 
+    // Capturar información confidencial únicamente si el usuario tiene rol de médico
+    $datos_sensibles = null;
+    if (es_medico()) {
+        $raw_sensibles   = trim($_POST['datos_sensibles'] ?? '');
+        $datos_sensibles = $raw_sensibles !== '' ? $raw_sensibles : null;
+    }
+
     // Validaciones básicas
     if ($nfc_uid === '') {
         $errores[] = 'El ID único de NFC es obligatorio.';
@@ -111,11 +118,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (empty($errores)) {
         $sql = 'INSERT INTO pacientes (
                     nfc_uid, nombre, foto_ruta, edad, sexo, tipo_sangre,
-                    alergias, enfermedades, medicacion_actual,
+                    alergias, enfermedades, datos_sensibles, medicacion_actual,
                     contacto_nombre, contacto_parentesco, contacto_telefono, seguro_notas
                 ) VALUES (
                     :nfc_uid, :nombre, :foto_ruta, :edad, :sexo, :tipo_sangre,
-                    :alergias, :enfermedades, :medicacion_actual,
+                    :alergias, :enfermedades, :datos_sensibles, :medicacion_actual,
                     :contacto_nombre, :contacto_parentesco, :contacto_telefono, :seguro_notas
                 )';
 
@@ -129,6 +136,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ':tipo_sangre'         => $tipo_sangre,
             ':alergias'            => $alergias !== '' ? $alergias : null,
             ':enfermedades'        => $enfermedades !== '' ? $enfermedades : null,
+            ':datos_sensibles'     => $datos_sensibles,
             ':medicacion_actual'   => $medicacion_actual !== '' ? $medicacion_actual : null,
             ':contacto_nombre'     => $contacto_nombre,
             ':contacto_parentesco' => $contacto_parentesco,
@@ -254,6 +262,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                   placeholder="Ej. Metformina 850mg cada 12h"><?= esc($_POST['medicacion_actual'] ?? '') ?></textarea>
                     </div>
                 </div>
+
+                <!-- CAMPO CONFIDENCIAL: SOLO RENDERIZADO Y PERMITIDO PARA MÉDICOS -->
+                <?php if (es_medico()): ?>
+                    <div class="form-grupo" style="background: #f5f3ff; border: 1px solid #ddd6fe; border-left: 4px solid #6d28d9; border-radius: 8px; padding: 12px 16px; margin-top: 12px;">
+                        <label for="datos_sensibles" style="color: #4c1d95; font-weight: 700; display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                            <span>Información Clínica Confidencial (ETS / Antecedentes Reservados)</span>
+                            <span class="badge badge-medico" style="font-size: 0.75rem;">Solo Médico</span>
+                        </label>
+                        <textarea id="datos_sensibles" name="datos_sensibles" rows="2" class="form-control"
+                                  placeholder="Ej. VIH+, VPH en seguimiento, sífilis tratada, antecedentes reservados..."><?= esc($_POST['datos_sensibles'] ?? '') ?></textarea>
+                    </div>
+                <?php endif; ?>
 
                 <h3 style="margin-top: 20px;">3. Contacto de Emergencia y Seguro</h3>
                 <div class="form-fila">

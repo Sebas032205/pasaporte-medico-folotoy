@@ -62,12 +62,12 @@ $pacientes = $stmt->fetchAll();
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Pacientes - Expediente Médico NFC</title>
+    <title>Pacientes - Medical Passport</title>
     <link rel="stylesheet" href="/expediente/assets/css/estilos.css">
 </head>
 <body>
     <nav class="navbar">
-        <a href="/expediente/dashboard.php" class="navbar-marca">+ Expediente Médico NFC</a>
+        <a href="/expediente/dashboard.php" class="navbar-marca">+ Medical Passport</a>
         <div class="navbar-menu">
             <a href="/expediente/dashboard.php">Inicio</a>
             <a href="/expediente/pacientes/index.php">Pacientes</a>

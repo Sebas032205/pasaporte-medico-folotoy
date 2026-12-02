@@ -1,6 +1,6 @@
 <?php
 // ============================================================================
-// API JSON de Sincronización Bidireccional con FoloToy AI Passport
+// API JSON de Sincronización Bidireccional y Revocación con FoloToy
 // Ruta: C:\xampp\htdocs\expediente\api\sincronizar.php
 // ============================================================================
 
@@ -52,11 +52,11 @@ if ($api_token === '') {
     ]);
 }
 
-// Buscar dispositivo activo en MySQL
+// Buscar dispositivo en MySQL
 $stmt_dev = $pdo->prepare(
-    'SELECT id, device_uid, nombre_alias
+    'SELECT id, device_uid, nombre_alias, activo
      FROM dispositivos
-     WHERE api_token = :token AND activo = 1
+     WHERE api_token = :token
      LIMIT 1'
 );
 $stmt_dev->execute([':token' => $api_token]);
@@ -65,7 +65,26 @@ $dispositivo = $stmt_dev->fetch();
 if (!$dispositivo) {
     responder_json(401, [
         'status' => 'ERR',
-        'msg'    => 'Token de dispositivo invalido o equipo desactivado.'
+        'msg'    => 'Token de dispositivo invalido.'
+    ]);
+}
+
+// Si el administrador marcó el equipo como inactivo, ordenar borrado remoto
+if ((int) $dispositivo['activo'] !== 1) {
+    responder_json(200, [
+        'status' => 'REVOKED',
+        'msg'    => 'Equipo desactivado por seguridad. Ficha borrada del dispositivo.'
+    ]);
+}
+
+// Validar que el dev_uid del ESP32 coincida con el device_uid registrado en la BD
+$dev_uid    = trim((string) ($payload['dev_uid'] ?? ''));
+$db_dev_uid = trim((string) ($dispositivo['device_uid'] ?? ''));
+
+if ($dev_uid !== '' && $db_dev_uid !== '' && strcasecmp($dev_uid, $db_dev_uid) !== 0) {
+    responder_json(200, [
+        'status' => 'REVOKED',
+        'msg'    => 'El identificador del dispositivo no coincide. Datos borrados por seguridad.'
     ]);
 }
 
@@ -83,10 +102,11 @@ $stmt_pac = $pdo->prepare('SELECT * FROM pacientes WHERE nfc_uid = :nfc LIMIT 1'
 $stmt_pac->execute([':nfc' => $nfc_uid]);
 $paciente = $stmt_pac->fetch();
 
+// Si el UID del FoloToy ya fue reemplazado por otro en el perfil del paciente, ordenar borrado remoto
 if (!$paciente) {
-    responder_json(404, [
-        'status' => 'ERR',
-        'msg'    => 'No existe ningun paciente registrado con el NFC UID: ' . $nfc_uid
+    responder_json(200, [
+        'status' => 'REVOKED',
+        'msg'    => 'El UID NFC (' . $nfc_uid . ') ya no esta asociado a ningun perfil. Datos borrados por seguridad.'
     ]);
 }
 
@@ -98,7 +118,6 @@ try {
     $pdo->beginTransaction();
 
     // 3. Procesar consultas offline pendientes (si el dispositivo envía alguna)
-    // Regla: Cada consulta se guarda como registro independiente; folio_sync evita duplicados
     if (!empty($payload['consultas_pendientes']) && is_array($payload['consultas_pendientes'])) {
         $stmt_existe = $pdo->prepare('SELECT id FROM consultas WHERE folio_sync = :folio LIMIT 1');
         $stmt_insert = $pdo->prepare(
@@ -124,14 +143,12 @@ try {
                 continue;
             }
 
-            // Verificar si ese folio ya fue sincronizado anteriormente
             $stmt_existe->execute([':folio' => $folio]);
             if ($stmt_existe->fetch()) {
                 $duplicadas++;
                 continue;
             }
 
-            // Validar formato de fecha o usar fecha/hora actual del servidor
             $dt = DateTime::createFromFormat('Y-m-d H:i:s', $fecha_raw);
             $fecha_valida = ($dt !== false) ? $dt->format('Y-m-d H:i:s') : date('Y-m-d H:i:s');
 
@@ -187,8 +204,10 @@ foreach ($ultimas_raw as $c) {
 
 // 6. Devolver al FoloToy la ficha unificada actualizada y sus últimas consultas
 responder_json(200, [
-    'status' => 'OK',
-    'msg'    => 'Sincronizacion completada correctamente',
+    'status'  => 'OK',
+    'msg'     => 'Sincronizacion completada correctamente',
+    'dev_uid' => $dispositivo['device_uid'],
+    'nfc_uid' => $paciente['nfc_uid'],
     'resumen_envio' => [
         'insertadas'          => $insertadas,
         'omitidas_duplicadas' => $duplicadas,

@@ -1,8 +1,5 @@
 <?php
-// ============================================================================
-// Pantalla de Inicio de Sesión (Login)
-// Ruta: C:\xampp\htdocs\expediente\index.php
-// ============================================================================
+
 
 require_once __DIR__ . '/config/auth.php';
 
@@ -49,15 +46,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Iniciar Sesión - Expediente Médico NFC</title>
+    <title>Iniciar Sesión - Medical Passport</title>
     <link rel="stylesheet" href="/expediente/assets/css/estilos.css">
 </head>
 <body>
     <div class="login-contenedor">
         <div class="card card-emergencia">
-            <h2 style="margin-bottom: 4px;">Expediente Médico NFC</h2>
+            <h2 style="margin-bottom: 4px;">Medical Passport</h2>
             <p style="color: var(--color-texto-suave); margin-top: 0; font-size: 0.9rem;">
-                Sistema de Emergencia - FoloToy AI Passport
+                Sistema de Pasaporte Medico - FoloToy AI Passport
             </p>
 
             <?php if ($error !== ''): ?>
